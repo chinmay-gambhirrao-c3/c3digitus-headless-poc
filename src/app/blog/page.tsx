@@ -20,9 +20,23 @@ export default async function BlogPage() {
         <p className="mt-8">No posts found.</p>
       ) : (
         <ul className="mt-8 space-y-8">
-          {posts.map((post) => (
+          {posts.map((post, index) => (
             <li key={post.id}>
               <article>
+                {post.featuredImage && (
+                  <Link href={`/blog/${post.slug}`} tabIndex={-1} aria-hidden="true">
+                    {/* Plain <img>: see the note in [slug]/page.tsx. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={post.featuredImage.src}
+                      width={post.featuredImage.width}
+                      height={post.featuredImage.height}
+                      alt={post.featuredImage.alt}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      className="mb-4 h-auto w-full rounded"
+                    />
+                  </Link>
+                )}
                 <h2 className="text-xl font-semibold">
                   <Link href={`/blog/${post.slug}`} className="hover:underline">
                     <span dangerouslySetInnerHTML={{ __html: sanitizeInline(post.title.rendered) }} />

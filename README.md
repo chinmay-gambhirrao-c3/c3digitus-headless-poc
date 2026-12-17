@@ -37,6 +37,19 @@ npm start                    # http://localhost:3000
   `javascript:` URLs, `class`, `style` and `data-*` are removed.
 - `blog/error.tsx` shows a "temporarily unavailable" message with retry when WordPress fails;
   `blog/[slug]/not-found.tsx` handles unknown slugs.
+- Requests use `_embed=wp:featuredmedia,author,wp:term`, trimmed with `_fields`, to get the
+  featured image (URL, size, alt text; falls back to the post title), author and categories.
+- Slugs are validated (`^[a-z0-9]+(?:[-_][a-z0-9]+)*$`, max 200) before any API call or cache
+  entry; malformed slugs go straight to the not-found page.
+- Post HTML transforms (all after/inside sanitization): FAQ `<details>`/`<summary>` are kept
+  (only `open` allowed); links to `https://c3digitus.com/blog/<slug>/` become `/blog/<slug>`
+  (other links unchanged); tables get a focusable horizontal-scroll wrapper.
+- SEO: Open Graph `article` tags (featured image, `published_time`, `modified_time` only when the
+  post was edited after publishing, author, section) and a Twitter card. Canonical and `og:url`
+  stay on the WordPress URL. The post's own JSON-LD blocks (BreadcrumbList, FAQPage, HowTo,
+  ItemList, WebPage, Person) are re-output only if they parse as JSON, use the schema.org context
+  and an allowlisted `@type`; duplicates (same `@id`) are dropped and `<` is escaped. No other
+  structured data is generated.
 
 ## Known limitations
 
@@ -44,15 +57,20 @@ npm start                    # http://localhost:3000
   markup (nested `elementor-*` containers, inline styles). Elementor's CSS/JS is not loaded and
   the sanitizer strips classes/styles, so posts render as plain semantic HTML (headings,
   paragraphs, lists, tables, images, links) with minimal styles from `.wp-content` in
-  `globals.css`. Embeds (iframes, e.g. YouTube) and Elementor widgets (tabs, accordions,
-  sliders) are dropped. A real build needs either Elementor-free post content (Gutenberg) or a
+  `globals.css`. FAQ accordions work as native `<details>`; embeds (iframes, e.g. YouTube) and
+  other Elementor widgets (tabs, sliders) would be dropped (none in the 20 latest posts). Inline
+  table styles (header colours, centring) are replaced by our own table styles. A real build needs either Elementor-free post content (Gutenberg) or a
   deliberate mapping of the widgets used.
 - Unknown slugs show the not-found page with a `noindex` meta tag but HTTP **200**, not 404,
   because the response has already started streaming (documented Next.js behaviour).
 - Images are served directly from c3digitus.com (plain `<img>`, not `next/image`).
-- No pagination, featured images, authors, categories, search, previews or webhooks.
-- WordPress `date` values are shown as-is; scheduled posts already return `status: publish`
-  from the API and appear here.
+- No pagination, category/author pages, search, previews or webhooks.
+- Metadata comes from the post title/excerpt, not Rank Math (see below), so titles and
+  descriptions can differ from the live site's SEO title/description.
+- WordPress `date` values (site local time) are shown as-is. Scheduled posts are not exposed by
+  the public API until they are published.
+- A slug requested before its post is published stays "not found" for up to ~1 minute after
+  publishing (see the cached-404 section below).
 - Content updates appear within about an hour (cache lifetime); there is no on-demand revalidation yet.
 
 ## X-Robots-Tag: noindex — findings
@@ -73,3 +91,34 @@ own HTML and does not forward WordPress response headers. `robots.txt` only disa
 Note for a future production rollout: the Next.js post pages currently set
 `<link rel="canonical">` to the original WordPress URL, so search engines treat WordPress as the
 primary copy while the PoC runs alongside it.
+
+## Rank Math metadata — findings
+
+Checked on 2026-12-17, read-only (no settings changed):
+
+- `wp/v2/posts` returns no SEO fields: `meta` only contains `footnotes`; Rank Math does not
+  register its post meta for the REST API.
+- `GET /wp-json/rankmath/v1/getHead?url=…` returns `404 rest_no_route`: the route only exists when
+  Rank Math's **Headless CMS Support** option is enabled (Rank Math → General Settings → Others).
+- The other `rankmath/v1` routes are admin-authenticated write routes (`updateMeta`, `updateSettings`,
+  …) and are not used.
+- Options: (a) an admin enables Headless CMS Support, then the PoC can read the full Rank Math head
+  per post; (b) keep generating metadata from title/excerpt/featured image (current). Scraping the
+  live page's `<head>` is possible but fragile and doubles requests to the live site, so it is not used.
+
+## Cached 404 — short lifetime for "not found"
+
+Previously `fetchPostBySlug` cached `null` for `hours`, so a slug requested before the post was
+published (e.g. a link shared early) kept returning "not found" for up to an hour after publishing.
+
+Now, following the installed docs ("Conditional cache lifetimes" in `cacheLife.md`), it calls
+`cacheLife("minutes")` when WordPress returns no post and `cacheLife("hours")` otherwise. Verified
+response headers: not found → `s-maxage=60, stale-while-revalidate=3540`; found post →
+`s-maxage=3600, stale-while-revalidate=82800`. The `minutes` profile is long enough to be
+prerendered (only `seconds` is excluded).
+
+- Gain: a new slug starts working within about a minute instead of an hour.
+- Cost: each *valid-looking* unknown slug can trigger at most one WordPress request per minute (now
+  one per hour). Malformed slugs never reach WordPress thanks to slug validation.
+- The planned publish webhook (`revalidateTag("post:<slug>")`) would make this instant; the
+  short not-found lifetime remains useful as a fallback.

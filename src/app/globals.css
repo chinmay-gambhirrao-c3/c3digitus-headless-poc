@@ -35,4 +35,22 @@ body {
 .wp-content ol { list-style: decimal; padding-left: 1.5rem; }
 .wp-content img { max-width: 100%; height: auto; }
 .wp-content table { border-collapse: collapse; }
-.wp-content th, .wp-content td { border: 1px solid currentColor; padding: 0.25rem 0.5rem; }
+.wp-content th, .wp-content td { border: 1px solid; }
+
+/* Tables: scroll horizontally inside the article instead of widening the page. */
+.wp-content .table-scroll { overflow-x: auto; max-width: 100%; }
+.wp-content .table-scroll:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.wp-content table { width: 100%; font-size: 0.875rem; line-height: 1.4; }
+/* min-width keeps 2-3 column tables on screen; wider ones scroll instead of squeezing. */
+.wp-content th, .wp-content td { min-width: 8rem; border-color: #d4d4d8; padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+.wp-content th { background: #f4f4f5; font-weight: 600; }
+@media (prefers-color-scheme: dark) {
+  .wp-content th, .wp-content td { border-color: #3f3f46; }
+  .wp-content th { background: #27272a; }
+}
+
+/* FAQ accordions (native <details>/<summary>). */
+.wp-content details { border-bottom: 1px solid #d4d4d8; padding: 0.75rem 0; }
+.wp-content summary { cursor: pointer; font-weight: 600; }
+.wp-content summary * { display: inline; } /* Elementor wraps the question in a <div> */
+.wp-content details > :not(summary) { margin-top: 0.5rem; }
